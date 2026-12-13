@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.camera.clips;
 
+import mchorse.bbs_mod.camera.clips.misc.ImageClip;
+import mchorse.bbs_mod.camera.clips.misc.ImageOverlay;
 import mchorse.bbs_mod.camera.clips.misc.Subtitle;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleClip;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleEffectMath;
@@ -7,6 +9,7 @@ import mchorse.bbs_mod.camera.clips.misc.SubtitleMotionType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleStyleType;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTrackMode;
 import mchorse.bbs_mod.camera.clips.misc.SubtitleTransitionType;
+import mchorse.bbs_mod.camera.clips.misc.VideoClip;
 import mchorse.bbs_mod.camera.data.Point;
 import mchorse.bbs_mod.camera.data.Position;
 import mchorse.bbs_mod.data.types.BaseType;
@@ -42,6 +45,7 @@ public class SubtitleEffectsTest
         testDepthLinearization();
         testClipSerializationAndApply();
         testSpeechGrouper();
+        testImageVideoTrackingAndDepth();
 
         System.out.println("SubtitleEffectsTest: " + checks + " checks, " + failures + " failures");
 
@@ -264,6 +268,63 @@ public class SubtitleEffectsTest
         check(generated.layer.get() == 4, "Generated clip uses target layer");
         check(generated.styleType.get() == SubtitleStyleType.NEON.ordinal(), "Generated clip inherits template style");
         check(generated.motionType.get() == SubtitleMotionType.BOUNCE.ordinal(), "Generated clip inherits template motion");
+    }
+
+
+    private static void testImageVideoTrackingAndDepth()
+    {
+        ImageClip image = new ImageClip();
+
+        image.trackEnabled.set(true);
+        image.trackMode.set(SubtitleTrackMode.ACTOR.ordinal());
+        image.trackTarget.set("actor_1");
+        image.trackGroup.set("head");
+        image.trackOffset.set(new Point(0.5D, 1.5D, -0.25D));
+        image.behindObject.set(true);
+        image.behindDepth.set(6.5F);
+        image.behindDepthBias.set(0.2F);
+
+        ImageClip restoredImage = new ImageClip();
+
+        restoredImage.fromData(image.toData());
+        check(restoredImage.trackEnabled.get(), "ImageClip trackEnabled roundtrips");
+        check(restoredImage.trackMode.get() == SubtitleTrackMode.ACTOR.ordinal(), "ImageClip trackMode roundtrips");
+        check("actor_1".equals(restoredImage.trackTarget.get()), "ImageClip trackTarget roundtrips");
+        check("head".equals(restoredImage.trackGroup.get()), "ImageClip trackGroup roundtrips");
+        check(Math.abs(restoredImage.trackOffset.get().y - 1.5D) < 1E-5D, "ImageClip trackOffset roundtrips");
+        check(restoredImage.behindObject.get(), "ImageClip behindObject roundtrips");
+        check(Math.abs(restoredImage.behindDepth.get() - 6.5F) < 1E-4F, "ImageClip behindDepth roundtrips");
+
+        CameraClipContext ctx = new CameraClipContext();
+
+        ctx.setup(0, 0, 0F, 0);
+        restoredImage.apply(ctx, new Position());
+
+        List<ImageOverlay> overlays = ImageClip.getImages(ctx);
+
+        check(overlays.size() == 1, "ImageClip emits ImageOverlay");
+        check(overlays.get(0).trackMode == SubtitleTrackMode.ACTOR, "ImageOverlay receives trackMode");
+        check("actor_1".equals(overlays.get(0).trackTarget), "ImageOverlay receives trackTarget");
+        check("head".equals(overlays.get(0).trackGroup), "ImageOverlay receives trackGroup");
+        check(overlays.get(0).behindObject, "ImageOverlay receives behindObject");
+        check(Math.abs(overlays.get(0).behindDepth - 6.5F) < 1E-4F, "ImageOverlay receives behindDepth");
+
+        VideoClip video = new VideoClip();
+
+        video.trackEnabled.set(true);
+        video.trackMode.set(SubtitleTrackMode.WORLD_POINT.ordinal());
+        video.trackOffset.set(new Point(10D, 64D, -5D));
+        video.behindObject.set(true);
+        video.behindDepth.set(8F);
+
+        VideoClip restoredVideo = new VideoClip();
+
+        restoredVideo.fromData(video.toData());
+        check(restoredVideo.trackEnabled.get(), "VideoClip trackEnabled roundtrips");
+        check(restoredVideo.trackMode.get() == SubtitleTrackMode.WORLD_POINT.ordinal(), "VideoClip trackMode roundtrips");
+        check(Math.abs(restoredVideo.trackOffset.get().y - 64D) < 1E-5D, "VideoClip trackOffset roundtrips");
+        check(restoredVideo.behindObject.get(), "VideoClip behindObject roundtrips");
+        check(Math.abs(restoredVideo.behindDepth.get() - 8F) < 1E-4F, "VideoClip behindDepth roundtrips");
     }
 
 
